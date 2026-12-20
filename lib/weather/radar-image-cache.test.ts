@@ -25,7 +25,7 @@ it('coalesces concurrent requests and reuses decoded images on subsequent visits
 it('limits concurrency and gives the requested frame priority over queued preloads', async () => {
   const started: string[] = [];
   const resolve = new Map<string, (value: RadarImage) => void>();
-  const cache = new RadarImageCache(
+  const cache = new RadarImageCache<RadarImage>(
     (url) => {
       started.push(url);
       return new Promise((yes) => resolve.set(url, yes));

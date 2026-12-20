@@ -6,7 +6,7 @@ soklaro ist werbe- und trackerfrei, aber eine Online-Wetterabfrage ist keine üb
 
 | Host | Zweck | Übertragene Daten |
 | --- | --- | --- |
-| `maps.dwd.de` | Nur beim geöffneten Regenradar: Messzeitpunkte, Radarbild und Legende | IP-Adresse, Kartenausschnitt und gewählter Messzeitpunkt |
+| `api.brightsky.dev` | Nur beim geöffneten Regenradar: DWD-Niederschlagsradar (Verlauf & Vorhersage für Deutschland) | IP-Adresse und angefragtes Zeitfenster (keine Standortkoordinaten) |
 | `tile.openstreetmap.org` | Nur beim geöffneten Regenradar: Hintergrundkarte | IP-Adresse, sichtbare Kartenkacheln und Seiten-Referer |
 | `api.open-meteo.com` | Forecast | IP-Adresse, gewählte oder gerundete Koordinaten, angeforderte Felder |
 | `geocoding-api.open-meteo.com` | Ortssuche | IP-Adresse, Suchbegriff und Sprache |

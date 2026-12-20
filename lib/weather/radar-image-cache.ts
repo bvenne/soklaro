@@ -1,29 +1,30 @@
 import { blueRadarBlob } from './radar-palette';
 
-export type RadarImage = { url: string; bytes: number; dispose: () => void };
-export type RadarImageLoader = (
-  url: string,
+export type CacheableRadarEntry = { bytes: number; dispose: () => void };
+export type RadarImage = CacheableRadarEntry & { url: string };
+export type RadarImageLoader<T extends CacheableRadarEntry = RadarImage> = (
+  key: string,
   signal: AbortSignal,
-) => Promise<RadarImage>;
+) => Promise<T>;
 
-type Job = {
+type Job<T extends CacheableRadarEntry> = {
   url: string;
   controller: AbortController;
-  promise: Promise<RadarImage>;
-  resolve: (image: RadarImage) => void;
+  promise: Promise<T>;
+  resolve: (image: T) => void;
   reject: (error: unknown) => void;
 };
 
-/** A bounded, priority-aware image buffer. No background traffic after closing. */
-export class RadarImageCache {
-  private images = new Map<string, RadarImage>();
-  private jobs = new Map<string, Job>();
-  private queue: Job[] = [];
+/** A bounded, priority-aware frame buffer. No background traffic after closing. */
+export class RadarImageCache<T extends CacheableRadarEntry = RadarImage> {
+  private images = new Map<string, T>();
+  private jobs = new Map<string, Job<T>>();
+  private queue: Job<T>[] = [];
   private active = 0;
   private pinned: string | null = null;
 
   constructor(
-    private loader: RadarImageLoader,
+    private loader: RadarImageLoader<T>,
     private maxBytes = 16 * 1024 * 1024,
     private concurrency = 2,
   ) {}
@@ -32,18 +33,22 @@ export class RadarImageCache {
     return this.images.has(url);
   }
 
+  peek(url: string): T | undefined {
+    const cached = this.images.get(url);
+    if (!cached) return undefined;
+    this.images.delete(url);
+    this.images.set(url, cached);
+    return cached;
+  }
+
   pin(url: string | null): void {
     this.pinned = url;
     this.evict();
   }
 
-  load(url: string, priority = false): Promise<RadarImage> {
-    const cached = this.images.get(url);
-    if (cached) {
-      this.images.delete(url);
-      this.images.set(url, cached);
-      return Promise.resolve(cached);
-    }
+  load(url: string, priority = false): Promise<T> {
+    const cached = this.peek(url);
+    if (cached) return Promise.resolve(cached);
     const existing = this.jobs.get(url);
     if (existing) {
       if (priority) {
@@ -55,13 +60,13 @@ export class RadarImageCache {
       }
       return existing.promise;
     }
-    let resolve!: Job['resolve'];
-    let reject!: Job['reject'];
-    const promise = new Promise<RadarImage>((yes, no) => {
+    let resolve!: Job<T>['resolve'];
+    let reject!: Job<T>['reject'];
+    const promise = new Promise<T>((yes, no) => {
       resolve = yes;
       reject = no;
     });
-    const job: Job = {
+    const job: Job<T> = {
       url,
       controller: new AbortController(),
       promise,

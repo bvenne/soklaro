@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest';
-import { RADAR_RAIN_PALETTE, recolorRadarPixels } from './radar-palette';
+import {
+  precipitationPaletteIndex,
+  RADAR_PALETTE_RGBA,
+  RADAR_RAIN_PALETTE,
+  recolorRadarPixels,
+} from './radar-palette';
 
 const rgba = (hex: string, alpha = 255) =>
   new Uint8ClampedArray([...Buffer.from(hex.slice(1), 'hex'), alpha]);
@@ -46,4 +51,17 @@ it('handles small decoding differences without leaving green or yellow rain pixe
   recolorRadarPixels(pixels);
   expect(pixels.slice(0, 4)).toEqual(rgba('#8cccff', 254));
   expect(pixels.slice(4)).toEqual(rgba('#237eda', 254));
+});
+
+it('maps Bright Sky precipitation_5 values to sequential blue palette indices', () => {
+  expect(precipitationPaletteIndex(0)).toBe(0);
+  expect(precipitationPaletteIndex(-1)).toBe(0);
+  expect(precipitationPaletteIndex(Number.NaN)).toBe(0);
+  expect(precipitationPaletteIndex(1)).toBe(1); // 0.12 mm/h -> 0.1-0.2
+  expect(precipitationPaletteIndex(2)).toBe(2); // 0.24 mm/h -> 0.2-0.4
+  expect(precipitationPaletteIndex(5)).toBe(3); // 0.60 mm/h -> 0.4-1
+  expect(precipitationPaletteIndex(50)).toBe(7); // 6.0 mm/h -> 5-7.5
+  expect(precipitationPaletteIndex(1500)).toBe(15); // 180 mm/h -> >=150
+  expect(RADAR_PALETTE_RGBA[0]).toBe(0);
+  expect(RADAR_PALETTE_RGBA.length).toBe(RADAR_RAIN_PALETTE.length + 1);
 });

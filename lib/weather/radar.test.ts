@@ -1,100 +1,138 @@
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import {
-  radarTimes,
-  radarFrames,
+  clearRadarCache,
+  loadRadarFrames,
+  mergeRadarFrames,
   nearestRadarFrame,
-  RADAR_WINDOW,
-  radarImageUrl,
   nextRadarFrame,
+  parseBrightSkyRadar,
+  parseRadarReference,
   radarPrefetchFrames,
+  radarRequestUrl,
+  RADAR_WINDOW,
 } from './radar';
 
-it('pins forecast requests to the latest run and historical images to their own observation', () => {
+afterEach(() => {
+  clearRadarCache();
+  vi.unstubAllGlobals();
+});
+
+it('parses Bright Sky observation and forecast records within the 4-hour window', () => {
   const now = Date.parse('2026-09-19T10:03:00Z');
-  const refs = radarTimes('2026-09-19T08:00:00Z/2026-09-19T10:00:00Z/PT5M', 6);
-  const valid = radarTimes('2026-09-19T08:00:00Z/2026-09-19T12:00:00Z/PT5M', 6);
-  const frames = radarFrames(valid, refs, now);
-  const start = nearestRadarFrame(frames, now - 20 * 60000)!;
-  expect(start.forecast).toBe(false);
-  expect(start.reference).toBe(start.time);
-  expect(now - start.time).toBeGreaterThanOrEqual(15 * 60000);
-  expect(now - start.time).toBeLessThanOrEqual(30 * 60000);
-  const future = nearestRadarFrame(frames, now + 60 * 60000)!;
-  expect(future.forecast).toBe(true);
-  expect(future.reference).toBe(Date.parse('2026-09-19T10:00:00Z'));
+  const obs = '2026-09-19T09:45:00+00:00';
+  const ref = '2026-09-19T10:00:00+00:00';
+  const fut = '2026-09-19T11:00:00+00:00';
+  const tooOld = '2026-09-19T07:00:00+00:00';
+  const frames = parseBrightSkyRadar(
+    [
+      { timestamp: fut, source: `RADARCOMP::RV::${ref}`, precipitation_5: 'fc' },
+      { timestamp: obs, source: `RADARCOMP::RV::${obs}`, precipitation_5: 'ob' },
+      { timestamp: tooOld, source: `RADARCOMP::RV::${tooOld}`, precipitation_5: 'old' },
+      { timestamp: 'invalid', precipitation_5: 'bad' },
+    ],
+    now,
+  );
+  expect(frames).toEqual([
+    {
+      time: Date.parse(obs),
+      reference: Date.parse(obs),
+      forecast: false,
+      compressed: 'ob',
+    },
+    {
+      time: Date.parse(fut),
+      reference: Date.parse(ref),
+      forecast: true,
+      compressed: 'fc',
+    },
+  ]);
+  expect(nearestRadarFrame(frames, now - 20 * 60000)).toEqual(frames[0]);
   expect(nearestRadarFrame(frames, now + RADAR_WINDOW)).toBeUndefined();
   expect(nearestRadarFrame([], now)).toBeUndefined();
 });
 
-it('does not turn a missing historical observation into a forecast', () => {
-  const now = Date.parse('2026-09-19T10:00:00Z');
-  expect(radarFrames([now - 300000, now, now + 300000], [now], now)).toEqual([
-    { time: now, reference: now, forecast: false },
-    { time: now + 300000, reference: now, forecast: true },
-  ]);
-});
-
-it('uses the actual advertised latest observation and limits playback to two hours', () => {
-  const times = radarTimes('2026-09-17T12:00:00Z/2026-09-18T12:00:00Z/PT5M');
-  expect(times).toHaveLength(25);
-  expect(times[0]).toBe(Date.parse('2026-09-18T10:00:00Z'));
-  expect(times.at(-1)).toBe(Date.parse('2026-09-18T12:00:00Z'));
-});
-it('preserves missing observations in explicit lists and rejects invalid intervals', () => {
-  expect(
-    radarTimes(
-      '2026-09-18T12:00:00Z,invalid,2026-09-18T11:40:00Z,2026-09-18T12:00:00Z',
-    ),
-  ).toEqual([
-    Date.parse('2026-09-18T11:40:00Z'),
-    Date.parse('2026-09-18T12:00:00Z'),
-  ]);
-  expect(radarTimes('2026-09-18T10:00:00Z/2026-09-18T12:00:00Z/PT0M')).toEqual(
-    [],
+it('falls back to frame timestamp when source lacks a valid reference time', () => {
+  const t = Date.parse('2026-09-19T10:00:00Z');
+  expect(parseRadarReference('RADARCOMP::RV::2026-09-19T09:50:00Z', t)).toBe(
+    Date.parse('2026-09-19T09:50:00Z'),
   );
-  expect(radarTimes('invalid')).toEqual([]);
+  expect(parseRadarReference('invalid', t)).toBe(t);
+  expect(parseRadarReference(undefined, t)).toBe(t);
 });
 
-it('caps image resolution without changing the viewport aspect ratio or forecast reference', () => {
-  const time = Date.parse('2026-10-08T08:00:00Z');
-  const reference = time - 3600000;
-  const params = new URL(
-    radarImageUrl(
-      { time, reference, forecast: true },
-      {
-        west: 123.123456,
-        south: 456.123456,
-        east: 789.123456,
-        north: 999.123456,
-        width: 1920,
-        height: 1080,
-      },
-    ),
-  ).searchParams;
-  expect(params.get('width')).toBe('960');
-  expect(params.get('height')).toBe('540');
-  expect(params.get('bbox')).toBe('123.12,456.12,789.12,999.12');
-  expect(params.get('time')).toBe(new Date(time).toISOString());
-  expect(params.get('dim_reference_time')).toBe(
-    new Date(reference).toISOString(),
-  );
-  expect(params.get('srs')).toBe('EPSG:3857');
+it('builds privacy-preserving Germany-wide Bright Sky URLs aligned to 5 minutes', () => {
+  const start = Date.parse('2026-10-08T08:03:12Z');
+  const end = Date.parse('2026-10-08T10:01:05Z');
+  const url = new URL(radarRequestUrl(start, end));
+  expect(url.origin + url.pathname).toBe('https://api.brightsky.dev/radar');
+  expect(url.searchParams.get('date')).toBe('2026-10-08T08:00:00.000Z');
+  expect(url.searchParams.get('last_date')).toBe('2026-10-08T10:05:00.000Z');
+  expect(url.searchParams.get('format')).toBe('compressed');
+  expect(url.searchParams.has('lat')).toBe(false);
+  expect(url.searchParams.has('lon')).toBe(false);
 });
 
-it('plays only advertised frames, skips gaps and loops without inventing observations', () => {
-  const frames = [0, 300000, 1200000].map((time) => ({
-    time,
-    reference: time,
+it('loads a fast initial slice first, then caches the full 4-hour timeline', async () => {
+  const now = Date.now();
+  const base = Math.floor(now / 300000) * 300000;
+  const tObs = new Date(base - 20 * 60000).toISOString();
+  const tFut = new Date(base + 30 * 60000).toISOString();
+  const tRef = new Date(base).toISOString();
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        radar: [
+          { timestamp: tObs, source: `RADARCOMP::RV::${tObs}`, precipitation_5: 's1' },
+        ],
+      }),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        radar: [
+          { timestamp: tObs, source: `RADARCOMP::RV::${tObs}`, precipitation_5: 's2-obs' },
+          { timestamp: tFut, source: `RADARCOMP::RV::${tRef}`, precipitation_5: 's2-fc' },
+        ],
+      }),
+    });
+  vi.stubGlobal('fetch', fetchMock);
+  const partials: number[] = [];
+  const frames = await loadRadarFrames(new AbortController().signal, {
+    onPartial: (items) => partials.push(items.length),
+  });
+  expect(partials).toEqual([1]);
+  expect(frames).toHaveLength(2);
+  expect(frames[0].compressed).toBe('s2-obs');
+  expect(frames[1].forecast).toBe(true);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+
+  // Subsequent load within 5 minutes reuses cache without network traffic.
+  const cached = await loadRadarFrames(new AbortController().signal);
+  expect(cached).toHaveLength(2);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it('merges, steps, loops and prefetches advertised frames without inventing gaps', () => {
+  const now = 1_000_000;
+  const frames = [0, 300000, 1200000].map((offset) => ({
+    time: now + offset,
+    reference: now + offset,
     forecast: false,
+    compressed: String(offset),
   }));
-  expect(nextRadarFrame(frames, 300000)).toBe(frames[2]);
-  expect(nextRadarFrame(frames, 1200000)).toBe(frames[0]);
+  expect(mergeRadarFrames([frames[0]], [frames[2], frames[1]], now)).toEqual(frames);
+  expect(nextRadarFrame(frames, frames[1].time)).toBe(frames[2]);
+  expect(nextRadarFrame(frames, frames[2].time)).toBe(frames[0]);
   expect(nextRadarFrame([], 0)).toBeUndefined();
-  expect(radarPrefetchFrames(frames, frames[1])).toEqual([
-    frames[2],
-    frames[0],
-  ]);
+  expect(radarPrefetchFrames(frames, frames[1])).toEqual([frames[2], frames[0]]);
   expect(
-    radarPrefetchFrames(frames, { time: 99, reference: 99, forecast: false }),
+    radarPrefetchFrames(frames, {
+      time: 99,
+      reference: 99,
+      forecast: false,
+      compressed: 'x',
+    }),
   ).toEqual([]);
 });

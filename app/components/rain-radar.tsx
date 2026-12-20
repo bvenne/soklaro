@@ -13,23 +13,90 @@ import type * as Leaflet from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useLocale } from '@/lib/i18n/use-locale';
 import {
-  loadRadarTimes,
+  loadRadarFrames,
   nearestRadarFrame,
   nextRadarFrame,
-  radarImageUrl,
   radarPrefetchFrames,
   RADAR_WINDOW,
   type RadarFrame,
 } from '@/lib/weather/radar';
 import {
-  RadarImageCache,
-  loadRadarImage,
-} from '@/lib/weather/radar-image-cache';
+  inflateRadarGrid,
+  paintPaletteToRgba,
+  projectRadarToPaletteIndices,
+  RADAR_BOUNDS,
+  RADAR_OVERLAY_HEIGHT,
+  RADAR_OVERLAY_WIDTH,
+} from '@/lib/weather/radar-projection';
+import { RadarImageCache } from '@/lib/weather/radar-image-cache';
 import type { Place } from '@/lib/weather/types';
 import { RADAR_RAIN_PALETTE } from '@/lib/weather/radar-palette';
 
-// Reopening reuses a small buffer; requests only run while the player is open.
-const imageCache = new RadarImageCache(loadRadarImage);
+type DecodedRadarFrame = {
+  indices: Uint8Array;
+  bytes: number;
+  dispose: () => void;
+};
+
+const frameKey = (frame: RadarFrame) => `${frame.time}:${frame.reference}`;
+
+// Compressed frames stay tiny in RAM; decoded Mercator masks use a bounded LRU cache.
+const compressedFrames = new Map<string, string>();
+const frameCache = new RadarImageCache<DecodedRadarFrame>(
+  async (key, signal) => {
+    const compressed = compressedFrames.get(key);
+    if (!compressed) throw new Error('Radar frame unavailable');
+    const grid = await inflateRadarGrid(compressed, signal);
+    const indices = projectRadarToPaletteIndices(grid);
+    return {
+      indices,
+      bytes: indices.byteLength,
+      dispose: () => {},
+    };
+  },
+  16 * 1024 * 1024,
+  2,
+);
+
+function syncCompressedFrames(frames: RadarFrame[]): void {
+  const active = new Set<string>();
+  for (const frame of frames) {
+    const key = frameKey(frame);
+    active.add(key);
+    compressedFrames.set(key, frame.compressed);
+  }
+  for (const key of compressedFrames.keys()) {
+    if (!active.has(key)) compressedFrames.delete(key);
+  }
+}
+
+function createCanvasOverlay(
+  L: typeof Leaflet,
+  canvas: HTMLCanvasElement,
+  bounds: Leaflet.LatLngBoundsExpression,
+): Leaflet.ImageOverlay {
+  const Overlay = L.ImageOverlay.extend({
+    _initImage(this: {
+      _image?: HTMLElement;
+      _zoomAnimated?: boolean;
+      options: Leaflet.ImageOverlayOptions;
+      _updateZIndex?: () => void;
+    }) {
+      this._image = canvas;
+      L.DomUtil.addClass(canvas, 'leaflet-image-layer');
+      if (this._zoomAnimated)
+        L.DomUtil.addClass(canvas, 'leaflet-zoom-animated');
+      if (this.options.className)
+        L.DomUtil.addClass(canvas, this.options.className);
+      if (this.options.zIndex) this._updateZIndex?.();
+    },
+  }) as new (
+    url: string,
+    bounds: Leaflet.LatLngBoundsExpression,
+    options?: Leaflet.ImageOverlayOptions,
+  ) => Leaflet.ImageOverlay;
+  return new Overlay('', bounds, { opacity: 0.76, interactive: false });
+}
 
 export default function RainRadar({
   place,
@@ -43,10 +110,16 @@ export default function RainRadar({
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<Leaflet.Map | null>(null);
   const leaflet = useRef<typeof Leaflet | null>(null);
-  const visibleLayer = useRef<Leaflet.ImageOverlay | null>(null);
-  const viewTimer = useRef<number | undefined>(undefined);
+  const overlayLayer = useRef<Leaflet.ImageOverlay | null>(null);
+  const canvasSurface = useRef<{
+    canvas: HTMLCanvasElement;
+    context: CanvasRenderingContext2D;
+    imageData: ImageData;
+    rgba32: Uint32Array;
+  } | null>(null);
   const [ready, setReady] = useState(false);
   const [times, setTimes] = useState<RadarFrame[]>([]);
+  const [loadingTimeline, setLoadingTimeline] = useState(true);
   const [now, setNow] = useState(() => Date.now());
   const [target, setTarget] = useState(() => Date.now() - 20 * 60000);
   const [playing, setPlaying] = useState(false);
@@ -54,7 +127,6 @@ export default function RainRadar({
   const [error, setError] = useState(false);
   const [baseError, setBaseError] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [view, setView] = useState(0);
   const [displayed, setDisplayed] = useState<RadarFrame | null>(null);
   const [speed, setSpeed] = useState(750);
   const [dragging, setDragging] = useState(false);
@@ -65,10 +137,12 @@ export default function RainRadar({
     place.longitude > 15.5;
   const initialZoom = outside ? 7 : 9;
   const selected = nearestRadarFrame(times, target);
+
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 15000);
     return () => clearInterval(timer);
   }, []);
+
   useEffect(() => {
     const previous =
       document.activeElement instanceof HTMLElement
@@ -123,19 +197,23 @@ export default function RainRadar({
               label.textContent = place.name;
               return label;
             });
-        const updateView = () => {
-          window.clearTimeout(viewTimer.current);
-          viewTimer.current = window.setTimeout(
-            () => setView((value) => value + 1),
-            180,
+
+        const canvas = document.createElement('canvas');
+        canvas.width = RADAR_OVERLAY_WIDTH;
+        canvas.height = RADAR_OVERLAY_HEIGHT;
+        const context = canvas.getContext('2d');
+        if (context) {
+          const imageData = context.createImageData(
+            RADAR_OVERLAY_WIDTH,
+            RADAR_OVERLAY_HEIGHT,
           );
-        };
-        instance.on('movestart', () => {
-          setPlaying(false);
-          imageCache.retainRequests(new Set());
-        });
-        instance.on('moveend', updateView);
-        instance.on('resize', updateView);
+          canvasSurface.current = {
+            canvas,
+            context,
+            imageData,
+            rgba32: new Uint32Array(imageData.data.buffer),
+          };
+        }
         instance.invalidateSize();
         setReady(true);
       })
@@ -145,31 +223,41 @@ export default function RainRadar({
       });
     return () => {
       disposed = true;
-      window.clearTimeout(viewTimer.current);
-      imageCache.stop();
+      frameCache.stop();
+      overlayLayer.current?.remove();
+      overlayLayer.current = null;
+      canvasSurface.current = null;
       map.current?.remove();
       map.current = null;
-      visibleLayer.current = null;
     };
   }, [place.latitude, place.longitude, place.name, outside, initialZoom]);
 
   useEffect(() => {
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 12000);
+    const timeout = window.setTimeout(() => controller.abort(), 20000);
     let active = true;
-    loadRadarTimes(controller.signal, retry > 0)
+    setLoadingTimeline(true);
+    loadRadarFrames(controller.signal, {
+      refresh: retry > 0,
+      onPartial: (partial) => {
+        if (!active) return;
+        syncCompressedFrames(partial);
+        setTimes(partial);
+        setNow(Date.now());
+      },
+    })
       .then((frames) => {
-        if (active) {
-          setTimes(frames);
-          setNow(Date.now());
-          setTarget(Date.now() - 20 * 60000);
-        }
+        if (!active) return;
+        syncCompressedFrames(frames);
+        setTimes(frames);
+        setNow(Date.now());
+        setLoadingTimeline(false);
       })
       .catch(() => {
-        if (active) {
-          setError(true);
-          setBusy(false);
-        }
+        if (!active) return;
+        setLoadingTimeline(false);
+        setError(true);
+        setBusy(false);
       })
       .finally(() => clearTimeout(timeout));
     return () => {
@@ -180,114 +268,85 @@ export default function RainRadar({
   }, [retry]);
 
   useEffect(() => {
-    const instance = map.current,
-      L = leaflet.current;
-    if (!ready || !instance || !L) return;
+    const instance = map.current;
+    const L = leaflet.current;
+    const surface = canvasSurface.current;
+    if (!ready || !instance || !L || !surface) return;
     if (!selected) {
-      visibleLayer.current?.remove();
-      visibleLayer.current = null;
-      imageCache.stop();
+      if (loadingTimeline) {
+        setBusy(true);
+        return;
+      }
+      overlayLayer.current?.remove();
+      overlayLayer.current = null;
+      frameCache.stop();
       let active = true;
       queueMicrotask(() => {
         if (!active) return;
         setDisplayed(null);
-        if (times.length) setBusy(false);
+        setBusy(false);
       });
       return () => {
         active = false;
       };
     }
-    const bounds = instance.getBounds(),
-      size = instance.getSize();
-    if (size.x <= 0 || size.y <= 0) return;
-    const sw = L.CRS.EPSG3857.project(bounds.getSouthWest()),
-      ne = L.CRS.EPSG3857.project(bounds.getNorthEast());
-    const viewport = {
-      west: sw.x,
-      south: sw.y,
-      east: ne.x,
-      north: ne.y,
-      width: size.x,
-      height: size.y,
-    };
-    const url = radarImageUrl(selected, viewport);
-    const neighbours = radarPrefetchFrames(times, selected).map((frame) =>
-      radarImageUrl(frame, viewport),
-    );
-    imageCache.retainRequests(new Set([url, ...neighbours]));
+
+    const key = frameKey(selected);
+    const neighbours = radarPrefetchFrames(times, selected).map(frameKey);
+    frameCache.retainRequests(new Set([key, ...neighbours]));
     let active = true;
-    let pendingLayer: Leaflet.ImageOverlay | null = null;
-    // Keep the last finished image visible while the requested frame is prepared.
-    const timer = window.setTimeout(
-      () => {
-        setBusy(true);
-        setError(false);
-        void imageCache
-          .load(url, true)
-          .then((image) => {
-            if (!active) return;
-            const layer = L.imageOverlay(image.url, bounds, {
-              opacity: 0.76,
-              interactive: false,
-            });
-            pendingLayer = layer;
-            layer.once('load', () => {
-              if (!active) {
-                layer.remove();
-                return;
-              }
-              visibleLayer.current?.remove();
-              visibleLayer.current = layer;
-              pendingLayer = null;
-              imageCache.pin(url);
-              setDisplayed(selected);
-              setBusy(false);
-              const connection = (
-                navigator as Navigator & {
-                  connection?: { saveData?: boolean; effectiveType?: string };
-                }
-              ).connection;
-              if (
-                !dragging &&
-                !connection?.saveData &&
-                !['slow-2g', '2g'].includes(connection?.effectiveType ?? '')
-              ) {
-                for (const nextUrl of neighbours)
-                  void imageCache.load(nextUrl).catch(() => {});
-              }
-            });
-            layer.once('error', () => {
-              if (!active) return;
-              layer.remove();
-              pendingLayer = null;
-              setError(true);
-              setBusy(false);
-              setPlaying(false);
-            });
-            layer.addTo(instance);
-          })
-          .catch((failure: unknown) => {
-            if (!active) return;
-            if (
-              failure instanceof DOMException &&
-              failure.name === 'AbortError'
-            ) {
-              setBusy(false);
-              return;
-            }
-            setError(true);
-            setBusy(false);
-            setPlaying(false);
-          });
-      },
-      imageCache.has(url) ? 0 : dragging ? 160 : 40,
-    );
+
+    const paint = (decoded: DecodedRadarFrame) => {
+      paintPaletteToRgba(decoded.indices, surface.rgba32);
+      surface.context.putImageData(surface.imageData, 0, 0);
+      if (!overlayLayer.current) {
+        const layer = createCanvasOverlay(L, surface.canvas, [
+          [RADAR_BOUNDS.south, RADAR_BOUNDS.west],
+          [RADAR_BOUNDS.north, RADAR_BOUNDS.east],
+        ]);
+        layer.addTo(instance);
+        overlayLayer.current = layer;
+      }
+      frameCache.pin(key);
+      setDisplayed(selected);
+      setError(false);
+      setBusy(false);
+      if (!dragging) {
+        for (const nextKey of neighbours) {
+          void frameCache.load(nextKey).catch(() => {});
+        }
+      }
+    };
+
+    const cached = frameCache.peek(key);
+    if (cached) {
+      paint(cached);
+      return;
+    }
+
+    setBusy(true);
+    setError(false);
+    void frameCache
+      .load(key, true)
+      .then((decoded) => {
+        if (!active) return;
+        paint(decoded);
+      })
+      .catch((failure: unknown) => {
+        if (!active) return;
+        if (failure instanceof DOMException && failure.name === 'AbortError') {
+          setBusy(false);
+          return;
+        }
+        setError(true);
+        setBusy(false);
+        setPlaying(false);
+      });
+
     return () => {
       active = false;
-      clearTimeout(timer);
-      pendingLayer?.remove();
     };
-  }, [selected, ready, view, retry, times, dragging]);
+  }, [selected, ready, retry, times, dragging, loadingTimeline]);
 
   useEffect(() => {
     if (!playing || busy || error || !displayed || times.length < 2) return;
@@ -297,13 +356,12 @@ export default function RainRadar({
     }, speed);
     return () => clearTimeout(timer);
   }, [playing, busy, error, times, displayed, speed]);
+
   useEffect(() => {
     const pause = () => {
       if (document.hidden) {
         setPlaying(false);
-        imageCache.retainRequests(new Set());
-      } else {
-        setView((value) => value + 1);
+        frameCache.retainRequests(new Set());
       }
     };
     document.addEventListener('visibilitychange', pause);
@@ -329,6 +387,7 @@ export default function RainRadar({
       times[Math.max(0, Math.min(times.length - 1, index + direction))];
     if (frame) setTarget(frame.time);
   };
+
   return (
     <dialog
       className="radar-dialog"
@@ -464,6 +523,7 @@ export default function RainRadar({
             setBusy(true);
             setError(false);
             setPlaying(false);
+            setTarget(Date.now() - 20 * 60000);
             setRetry((value) => value + 1);
           }}
           aria-label={t('Radar aktualisieren')}
@@ -507,7 +567,7 @@ export default function RainRadar({
         </label>
       </div>
       <div className="radar-notes">
-        {!busy && !error && !hasForecast && (
+        {!busy && !loadingTimeline && !error && !hasForecast && (
           <p>{t('Aktuell ist keine Radarvorhersage verfügbar.')}</p>
         )}
         {outside && (
@@ -546,10 +606,6 @@ export default function RainRadar({
                 </li>
               ))}
             </ul>
-            <p className="radar-no-data-key">
-              <span aria-hidden="true" />
-              {t('Grau: keine Radardaten')}
-            </p>
           </div>
           <p>
             {t(
@@ -573,6 +629,14 @@ export default function RainRadar({
             rel="noreferrer"
           >
             CC BY 4.0
+          </a>{' '}
+          ·{' '}
+          <a
+            href="https://brightsky.dev/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Bright Sky
           </a>{' '}
           · {t('Kartendarstellung angepasst')} ·{' '}
           {/* oxlint-disable-next-line nextjs/no-html-link-for-pages -- Shared with the standalone Capacitor build, without the Next router. */}

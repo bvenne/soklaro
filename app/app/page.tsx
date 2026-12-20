@@ -2,7 +2,8 @@
 import { useLocale } from '@/lib/i18n/use-locale';
 import { setAppTheme, useAppTheme, type AppTheme } from '@/lib/theme';
 
-import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Radar } from 'lucide-react';
 import { ArrowLeft, ChevronDown, CloudSunRain, Cloud, CloudRain, CloudSun, Droplets, Gauge, LocateFixed, MapPin, Menu, RefreshCw, Search, Sun, Sunrise, Sunset, Wind, X } from 'lucide-react';
 import { SoklaroMark } from '@/app/components/soklaro-mark';
@@ -75,9 +76,12 @@ function SearchPanel({ onSelect, onClose }: { onSelect: (place: Place) => void; 
   const [results, setResults] = useState<Place[]>([]);
   const [busy, setBusy] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  const input = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
     const element = dialog.current!;
-    element.showModal();
+    input.current?.setAttribute('autofocus', '');
+    if (!element.open) element.showModal();
+    input.current?.focus({ preventScroll: true });
     return () => element.close();
   }, []);
   useEffect(() => {
@@ -104,7 +108,7 @@ function SearchPanel({ onSelect, onClose }: { onSelect: (place: Place) => void; 
   return (
     <dialog ref={dialog} className="search-panel" aria-labelledby="search-title" onCancel={event => { event.preventDefault(); onClose(); }}>
       <div className="search-head"><IconButton label={t("Suche schließen")} onClick={onClose}><ArrowLeft /></IconButton><h2 id="search-title">{t("Ort suchen")}</h2></div>
-      <label className="search-box"><Search aria-hidden="true" /><span className="sr-only">{t("Stadt oder Ort")}</span><input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("Stadt oder Ort")} /><button aria-label={t("Eingabe löschen")} onClick={() => setQuery('')}><X /></button></label>
+      <label className="search-box"><Search aria-hidden="true" /><span className="sr-only">{t("Stadt oder Ort")}</span><input ref={input} enterKeyHint="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("Stadt oder Ort")} /><button type="button" aria-label={t("Eingabe löschen")} onClick={() => { setQuery(''); input.current?.focus(); }}><X /></button></label>
       <div className="search-results" aria-live="polite">
         {busy && <p>{t("Suche läuft …")}</p>}
         {!busy && query.length >= 2 && results.length === 0 && <p>{t("Kein passender Ort gefunden.")}</p>}
@@ -199,7 +203,7 @@ export default function WeatherApp() {
 
   const openSearch = () => {
     if (!history.state?.soklaroSearch) history.pushState({ ...history.state, soklaroSearch: true }, '');
-    setSearchOpen(true);
+    flushSync(() => setSearchOpen(true));
   };
 
   useEffect(() => {
@@ -455,7 +459,7 @@ export default function WeatherApp() {
         geolocationDefault={geolocationDefault} precision={precision} locating={locating} locationStatus={locationStatus}
         onClose={() => setSettingsOpen(false)} onTheme={setAppTheme} onPhotos={setWeatherPhotosEnabled}
         onChoosePlace={(saved) => { choosePlace(saved); setSettingsOpen(false); }} onRemovePlace={removePlace}
-        onSearch={() => { setSettingsOpen(false); openSearch(); }}
+        onSearch={() => { flushSync(() => setSettingsOpen(false)); openSearch(); }}
         onGpsDefault={(enabled) => { if (enabled) void locate(true); else disableGeolocation(); }}
         onPrecision={(next) => {
           setPrecision(next);

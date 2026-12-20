@@ -127,3 +127,15 @@ test('settings controls and both themes work without a CSS framework', async ({
     ),
   ).toBe(true);
 });
+
+test('opening search immediately focuses the search input instead of the back button', async ({
+  page,
+}) => {
+  await page.goto('/app');
+  await page.getByRole('button', { name: 'Search places', exact: true }).click();
+  const input = page.getByPlaceholder('City or place');
+  await expect(input).toBeFocused();
+  await expect(
+    page.getByRole('button', { name: 'Close search', exact: true }),
+  ).not.toBeFocused();
+});

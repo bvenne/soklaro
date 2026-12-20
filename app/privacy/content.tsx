@@ -33,9 +33,9 @@ export default function PrivacyPage() {
       </p>
 
       <h2>{t('Regenradar')}</h2>
-      <p>{t('Beim Öffnen des Radars erhalten maps.dwd.de und tile.openstreetmap.org deine IP-Adresse und den angezeigten Kartenausschnitt.')}</p>
+      <p>{t('Beim Öffnen des Radars erhält api.brightsky.dev deine IP-Adresse und das angefragte Zeitfenster (ohne Standortkoordinaten); tile.openstreetmap.org erhält deine IP-Adresse und den angezeigten Kartenausschnitt.')}</p>
       <p>
-        {t('Radardaten: Deutscher Wetterdienst (CC BY 4.0). Hintergrundkarte: OpenStreetMap.')}
+        {t('Radardaten: Deutscher Wetterdienst (CC BY 4.0) über Bright Sky. Hintergrundkarte: OpenStreetMap.')}
         {' '}<a href="https://operations.osmfoundation.org/policies/tiles/" rel="noreferrer">{t('Karten-Nutzungsbedingungen')}</a>
       </p>
 

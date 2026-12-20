@@ -64,7 +64,9 @@ export function SettingsPanel(props: SettingsPanelProps) {
       dialog?.close();
       dialog?.removeEventListener('click', closeFromBackdrop);
       document.body.style.overflow = previousOverflow;
-      previousFocus?.focus({ preventScroll: true });
+      if (!document.querySelector('dialog[open]')) {
+        previousFocus?.focus({ preventScroll: true });
+      }
     };
   }, []);
 

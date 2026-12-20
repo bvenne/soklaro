@@ -17,9 +17,9 @@ const routes = [
   ['/impressum', '/app/impressum/content.tsx', 'Impressum · soklaro', 'Anbieter- und Kontaktangaben für soklaro.'],
 ];
 const sources = new Set(["'self'", 'https://api.open-meteo.com', 'https://geocoding-api.open-meteo.com',
-  'https://nominatim.openstreetmap.org', 'https://maps.dwd.de', 'https://commons.wikimedia.org']);
+  'https://nominatim.openstreetmap.org', 'https://api.brightsky.dev', 'https://commons.wikimedia.org']);
 for (const url of [env.VITE_OPEN_METEO_URL, env.VITE_OPEN_METEO_GEOCODING_URL]) if (url) sources.add(new URL(url).origin);
-const policy = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://maps.dwd.de https://tile.openstreetmap.org https://thumb.wikimedia.org https://upload.wikimedia.org; connect-src ${[...sources].join(' ')}; object-src 'none'; base-uri 'self'; form-action 'self'`;
+const policy = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://thumb.wikimedia.org https://upload.wikimedia.org; connect-src ${[...sources].join(' ')}; object-src 'none'; base-uri 'self'; form-action 'self'`;
 const renderer = await createServer({ mode: 'production', server: { middlewareMode: true, hmr: false }, appType: 'custom' });
 try {
   for (const [route, module, title, description] of routes) {

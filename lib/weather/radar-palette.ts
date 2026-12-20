@@ -1,5 +1,5 @@
 /** DWD interval order and labels, with a sequential blue presentation.
- * Source: maps.dwd.de/geoserver/ows?service=WMS&version=1.1.1&request=GetStyles&layers=dwd:Niederschlagsradar
+ * Source: DWD RV precipitation radar classes (mm/h).
  * These are display colours, not new precipitation measurements.
  */
 export const RADAR_RAIN_PALETTE = [
@@ -20,12 +20,38 @@ export const RADAR_RAIN_PALETTE = [
   { source: '#0000fe', color: '#061739', label: '≥150' },
 ] as const;
 
+const RADAR_MMH_UPPER_BOUNDS = [
+  0.2, 0.4, 1, 2, 3, 5, 7.5, 10, 15, 30, 45, 75, 100, 150,
+] as const;
+
 type RGB = readonly [number, number, number];
 const rgb = (hex: string): RGB => [
   Number.parseInt(hex.slice(1, 3), 16),
   Number.parseInt(hex.slice(3, 5), 16),
   Number.parseInt(hex.slice(5, 7), 16),
 ];
+
+const paletteBytes = new Uint8Array((RADAR_RAIN_PALETTE.length + 1) * 4);
+RADAR_RAIN_PALETTE.forEach((entry, index) => {
+  const [r, g, b] = rgb(entry.color);
+  const offset = (index + 1) * 4;
+  paletteBytes[offset] = r;
+  paletteBytes[offset + 1] = g;
+  paletteBytes[offset + 2] = b;
+  paletteBytes[offset + 3] = 255;
+});
+/** Endian-safe RGBA uint32 lookup table: index 0 is transparent, 1..15 match RADAR_RAIN_PALETTE. */
+export const RADAR_PALETTE_RGBA = new Uint32Array(paletteBytes.buffer);
+
+/** Maps Bright Sky's precipitation_5 value (0.01 mm per 5 min) to a palette index (0 = dry, 1..15). */
+export function precipitationPaletteIndex(precip5: number): number {
+  if (!Number.isFinite(precip5) || precip5 <= 0) return 0;
+  const mmPerHour = precip5 * 0.12;
+  for (let index = 0; index < RADAR_MMH_UPPER_BOUNDS.length; index++) {
+    if (mmPerHour < RADAR_MMH_UPPER_BOUNDS[index]) return index + 1;
+  }
+  return RADAR_RAIN_PALETTE.length;
+}
 const key = (r: number, g: number, b: number) => (r << 16) | (g << 8) | b;
 const mappings = [
   ...RADAR_RAIN_PALETTE.map((entry) => ({
