@@ -1,4 +1,3 @@
-import { Capacitor } from '@capacitor/core';
 import { Share, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { SoklaroMark } from '@/app/components/soklaro-mark';
@@ -55,7 +54,7 @@ export function InstallPrompt() {
   };
 
   useEffect(() => {
-    if (Capacitor.isNativePlatform() || isStandalone() || wasInstallPromptSeen()) return;
+    if (isStandalone() || wasInstallPromptSeen()) return;
 
     let revealTimer: number | undefined;
     const reveal = (nextPlatform: InstallPlatform) => {

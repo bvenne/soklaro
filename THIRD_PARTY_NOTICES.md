@@ -6,11 +6,11 @@ Leaflet (BSD-2-Clause), Copyright © Vladimir Agafonkin und Mitwirkende, wird lo
 gebündelt und erst beim Öffnen des Radars geladen. Lizenztext siehe
 `public/legal/third-party-licenses.txt`.
 
-RV-Radarbeobachtungen und -vorhersagen (WMS `dwd:Niederschlagsradar`): © Deutscher Wetterdienst, CC BY 4.0.
-Quelle: https://maps.dwd.de/geoserver/ows .
-Nutzungsbedingungen: https://www.dwd.de/DE/service/copyright/copyright_node.html .
-Die Darstellung wird auf einen Kartenausschnitt projiziert und transparent überlagert.
-Die Farben und Werte stammen vom DWD; die Legende wird vom selben Dienst geladen.
+RV-Radarbeobachtungen und -vorhersagen (1×1 km): © Deutscher Wetterdienst, CC BY 4.0,
+bezogen über Bright Sky (https://api.brightsky.dev/radar, MIT-lizenziertes Open-Source-Projekt).
+Nutzungsbedingungen DWD: https://www.dwd.de/DE/service/copyright/copyright_node.html .
+Die Rohdaten werden lokal im Browser auf Web Mercator projiziert, mit soklaros
+sequenzieller blauer Niederschlagsskala eingefärbt und transparent überlagert.
 
 Karte: © OpenStreetMap-Mitwirkende, ODbL, https://www.openstreetmap.org/copyright .
 Für den öffentlichen Kacheldienst gelten zusätzlich
@@ -51,7 +51,7 @@ angezeigt, wenn Urheber, Dateiseite und eine freie Einzellizenz vorliegen. Urheb
 Quelle, Lizenz und Bildausschnitt werden unmittelbar beim Foto genannt und verlinkt.
 Die Fotos gehören nicht zum Repository und stehen nicht unter der soklaro-Assetlizenz.
 
-## JavaScript- und Native-Abhängigkeiten
+## JavaScript-Abhängigkeiten
 
 Die vollständige, aus dem Lockfile reproduzierbar erzeugte Liste aller
 Produktionspakete einschließlich der von den Paketen mitgelieferten Lizenztexte wird als

@@ -2,7 +2,7 @@
 
 Das Wetter für deinen Ort – nicht dein Standort für Werbenetzwerke.
 
-soklaro ist eine freie, werbe- und trackerfreie Wetter-App für Web, PWA, iOS und Android. Sie nutzt standardmäßig Open‑Meteo, fragt standardmäßig beim Start nach dem exakten Gerätestandort und verwendet ihn nach erteilter Freigabe und speichert Favoriten, Einstellungen sowie den letzten Forecast ausschließlich lokal.
+soklaro ist eine freie, werbe- und trackerfreie Wetter-App für Web und PWA (inkl. iOS Home-Bildschirm). Sie nutzt standardmäßig Open‑Meteo, fragt standardmäßig beim Start nach dem exakten Gerätestandort und verwendet ihn nach erteilter Freigabe und speichert Favoriten, Einstellungen sowie den letzten Forecast ausschließlich lokal.
 
 ## Lokal starten
 
@@ -38,26 +38,15 @@ npm run test:e2e
 
 Tests verwenden ausschließlich lokale Fixtures und keine Live-API.
 
-## Native Apps
-
-```bash
-npm run cap:sync
-npx cap open android
-npx cap open ios
-```
-
-Android Studio und Xcode sind kostenlos erhältlich. Apple und Google verlangen für Store-Konten eigene Gebühren und erfüllen weitere Prüfanforderungen. iOS-Builds benötigen macOS und Xcode.
-
 ## Architektur
 
-React und Vite erzeugen statische Seiten für Web Station. Capacitor verwendet dieselben Wetterkomponenten für iOS und Android.
+React und Vite erzeugen statische Seiten und eine offlinefähige PWA (z. B. für Synology Web Station).
 
 - `app/`: Landingpage, Wetter-App und Privacy-Ansicht
-- `lib/weather/`: Provider, Modelle, WMO-Mapping, Cache, Insights und Geolocation
+- `lib/weather/`: Provider, Modelle, WMO-Mapping, Cache, Insights, Radar und Geolocation
 - `public/weather/`: lokale responsive AVIF-/WebP-Wetterbilder
 - `lib/i18n/`: Locale-Ressourcen und Schlüsselprüfung
-- `android/`, `ios/`: Capacitor-Projekte
-- `docs/`: Datenfluss, Threat Model, Stores, Assets und Übersetzung
+- `docs/`: Datenfluss, Threat Model, Radar, Assets und Übersetzung
 
 Der Open‑Meteo-Endpunkt ist über `VITE_OPEN_METEO_URL` konfigurierbar. Geheimnisse gehören niemals in `VITE_*`-Variablen oder Clientcode.
 
