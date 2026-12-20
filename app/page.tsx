@@ -1,5 +1,3 @@
-'use client';
-
 import { ArrowUpRight } from 'lucide-react';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { projectLinks } from '@/lib/project';

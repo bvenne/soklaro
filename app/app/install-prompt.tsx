@@ -1,5 +1,3 @@
-'use client';
-
 import { Capacitor } from '@capacitor/core';
 import { Share, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';

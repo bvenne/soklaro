@@ -1,4 +1,3 @@
-'use client';
 import { useEffect, useSyncExternalStore } from 'react';
 import i18n, { LANGUAGE_KEY, preferredLocale, translate, type Locale } from './config';
 

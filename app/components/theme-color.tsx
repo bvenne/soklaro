@@ -1,5 +1,3 @@
-'use client';
-
 import { useEffect } from 'react';
 
 export function ThemeColor({ color }: { color: string }) {

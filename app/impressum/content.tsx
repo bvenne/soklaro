@@ -1,4 +1,3 @@
-'use client';
 import { useLocale } from '@/lib/i18n/use-locale';
 import { SoklaroMark } from '../components/soklaro-mark';
 

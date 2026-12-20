@@ -10,11 +10,7 @@
 
 # testing
 /coverage
-
-# next.js
-/.next/
-/.vinext/
-/out/
+/test-results/
 
 # misc
 .DS_Store
@@ -30,10 +26,7 @@ yarn-error.log*
 .env*
 
 # deployment and generated files
-.vercel
-next-env.d.ts
 /dist/
-/.wrangler/
 /outputs/
 /work/
 *.tsbuildinfo

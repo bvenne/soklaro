@@ -1,4 +1,3 @@
-'use client';
 import { useEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
@@ -595,7 +594,7 @@ export default function RainRadar({
               )}
             >
               {RADAR_RAIN_PALETTE.map((entry) => (
-                <li key={entry.source}>
+                <li key={entry.color}>
                   <span
                     style={{ backgroundColor: entry.color }}
                     aria-hidden="true"
@@ -639,7 +638,6 @@ export default function RainRadar({
             Bright Sky
           </a>{' '}
           · {t('Kartendarstellung angepasst')} ·{' '}
-          {/* oxlint-disable-next-line nextjs/no-html-link-for-pages -- Shared with the standalone Capacitor build, without the Next router. */}
           <a href="./privacy/">{t('Datenschutz')}</a>
         </p>
       </div>

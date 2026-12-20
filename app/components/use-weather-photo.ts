@@ -1,5 +1,3 @@
-'use client';
-
 import { useEffect, useState } from 'react';
 import { findCommonsWeatherPhoto, weatherPhotoKey, type WeatherPhoto } from '@/lib/weather/commons-photo';
 import type { Place } from '@/lib/weather/types';

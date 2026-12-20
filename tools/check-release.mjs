@@ -19,7 +19,7 @@ const mode = process.env.OPEN_METEO_USAGE_MODE;
 if (!['non-commercial', 'commercial-proxy', 'self-hosted'].includes(mode)) failures.push('OPEN_METEO_USAGE_MODE ist nicht festgelegt.');
 if (mode === 'commercial-proxy' && process.env.VITE_OPEN_METEO_URL === 'https://api.open-meteo.com') failures.push('Kommerzielle Builds dürfen nicht den öffentlichen Open-Meteo-Endpunkt verwenden.');
 
-const imprint = fs.readFileSync('app/impressum/page.tsx', 'utf8');
+const imprint = fs.readFileSync('app/impressum/content.tsx', 'utf8');
 if (/\[[^\]]*ergänzen[^\]]*\]/i.test(imprint) || /nicht veröffentlichungsfähig/i.test(imprint)) failures.push('Das Impressum enthält noch Platzhalter.');
 
 for (const file of ['ASSET_LICENSE.md', 'public/legal/project-license.txt', 'public/legal/third-party-licenses.txt']) {

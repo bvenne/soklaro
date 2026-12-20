@@ -1,5 +1,3 @@
-'use client';
-
 import {
   Check,
   ChevronDown,
@@ -369,7 +367,6 @@ export function SettingsPanel(props: SettingsPanelProps) {
             aria-labelledby="settings-data-title"
           >
             <h3 id="settings-data-title">{t('Datenschutz & Daten')}</h3>
-            {/* oxlint-disable-next-line nextjs/no-html-link-for-pages -- Shared with the standalone Capacitor build, without the Next router. */}
             <a className="settings-privacy-link" href="./privacy/">
               {t('Datenschutz')}
               <ChevronRight aria-hidden="true" />

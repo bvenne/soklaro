@@ -35,10 +35,6 @@
   "exclude": [
     "node_modules",
     "dist",
-    ".next",
-    ".vinext",
-    ".wrangler",
-    "next-env.d.ts",
     "android",
     "ios"
   ]

@@ -1,5 +1,3 @@
-import { blueRadarBlob } from './radar-palette';
-
 export type CacheableRadarEntry = { bytes: number; dispose: () => void };
 export type RadarImage = CacheableRadarEntry & { url: string };
 export type RadarImageLoader<T extends CacheableRadarEntry = RadarImage> = (
@@ -145,57 +143,5 @@ export class RadarImageCache<T extends CacheableRadarEntry = RadarImage> {
       image.dispose();
       bytes -= image.bytes;
     }
-  }
-}
-
-export async function loadRadarImage(
-  url: string,
-  signal: AbortSignal,
-): Promise<RadarImage> {
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  signal.addEventListener('abort', abort, { once: true });
-  const timeout = setTimeout(abort, 12_000);
-  let objectUrl: string | null = null;
-  try {
-    signal.throwIfAborted();
-    const response = await fetch(url, { signal: controller.signal });
-    if (
-      !response.ok ||
-      !response.headers.get('content-type')?.includes('image/')
-    )
-      throw new Error('Radar image unavailable');
-    objectUrl = URL.createObjectURL(await response.blob());
-    const image = new Image();
-    image.src = objectUrl;
-    await new Promise<void>((resolve, reject) => {
-      const aborted = () => reject(controller.signal.reason);
-      controller.signal.addEventListener('abort', aborted, { once: true });
-      void image
-        .decode()
-        .then(resolve, reject)
-        .finally(() => {
-          controller.signal.removeEventListener('abort', aborted);
-        });
-      if (controller.signal.aborted) aborted();
-    });
-    controller.signal.throwIfAborted();
-    const blueImage = await blueRadarBlob(image, controller.signal);
-    URL.revokeObjectURL(objectUrl);
-    objectUrl = URL.createObjectURL(blueImage);
-    const resultUrl = objectUrl;
-    return {
-      url: resultUrl,
-      bytes: image.naturalWidth * image.naturalHeight * 4,
-      dispose: () => URL.revokeObjectURL(resultUrl),
-    };
-  } catch (error) {
-    if (objectUrl) URL.revokeObjectURL(objectUrl);
-    if (controller.signal.aborted && !signal.aborted)
-      throw new Error('Radar image request timed out');
-    throw error;
-  } finally {
-    clearTimeout(timeout);
-    signal.removeEventListener('abort', abort);
   }
 }
